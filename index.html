@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interprocess Synchronization Animation</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+        
+        h1, h2 {
+            color: #333;
+            text-align: center;
+        }
+        
+        .control-panel {
+            display: flex;
+            justify-content: center;
+            margin: 20px 0;
+            gap: 10px;
+        }
+        
+        button {
+            padding: 8px 16px;
+            background-color: #4285f4;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background-color 0.3s;
+        }
+        
+        button:hover {
+            background-color: #3367d6;
+        }
+        
+        button:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+        
+        .animation-container {
+            position: relative;
+            height: 400px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-bottom: 20px;
+        }
+        
+        .process {
+            position: absolute;
+            left: 0;
+            width: 100%;
+            height: 60px;
+            display: flex;
+            align-items: center;
+        }
+        
+        .process-label {
+            width: 100px;
+            text-align: right;
+            padding-right: 15px;
+            font-weight: bold;
+        }
+        
+        .timeline {
+            flex-grow: 1;
+            height: 2px;
+            background-color: #999;
+            position: relative;
+            margin-right: 20px;
+        }
+        
+        .event {
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            background-color: #4285f4;
+            border-radius: 50%;
+            top: -7px;
+            transform: translateX(-50%);
+            transition: left 0.5s ease-in-out;
+        }
+        
+        .event-label {
+            position: absolute;
+            top: -25px;
+            left: 0;
+            transform: translateX(-50%);
+            background-color: #4285f4;
+            color: white;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 12px;
+            white-space: nowrap;
+        }
+        
+        .message {
+            position: absolute;
+            height: 0;
+            border-top: 2px dashed #ff5722;
+            transform-origin: 0% 0%;
+            opacity: 0;
+            transition: opacity 0.5s ease-in-out;
+        }
+        
+        .message::after {
+            content: '';
+            position: absolute;
+            right: -5px;
+            top: -5px;
+            width: 0;
+            height: 0;
+            border-top: 5px solid transparent;
+            border-bottom: 5px solid transparent;
+            border-left: 8px solid #ff5722;
+        }
+        
+        .status {
+            text-align: center;
+            font-style: italic;
+            color: #666;
+            height: 20px;
+            margin-bottom: 10px;
+        }
+        
+        .clock-info {
+            background-color: #f9f9f9;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 15px;
+            margin-top: 20px;
+        }
+        
+        .process-clocks {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 10px;
+        }
+        
+        .process-clock {
+            text-align: center;
+            padding: 10px;
+            background-color: #e3f2fd;
+            border-radius: 4px;
+            min-width: 100px;
+        }
+        
+        .explanation {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #fff8e1;
+            border-left: 4px solid #ffc107;
+            border-radius: 0 4px 4px 0;
+        }
+        
+        .switch-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin: 20px 0;
+        }
+        
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 60px;
+            height: 34px;
+            margin: 0 10px;
+        }
+        
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #ccc;
+            transition: .4s;
+            border-radius: 34px;
+        }
+        
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 26px;
+            width: 26px;
+            left: 4px;
+            bottom: 4px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+        
+        input:checked + .slider {
+            background-color: #4285f4;
+        }
+        
+        input:checked + .slider:before {
+            transform: translateX(26px);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Interprocess Synchronization Animation</h1>
+        
+        <div class="switch-container">
+            <span>Lamport Clocks</span>
+            <label class="switch">
+                <input type="checkbox" id="clock-type">
+                <span class="slider"></span>
+            </label>
+            <span>Vector Clocks</span>
+        </div>
+        
+        <div class="control-panel">
+            <button id="start-btn">Start Animation</button>
+            <button id="reset-btn">Reset</button>
+            <button id="step-btn">Step Forward</button>
+        </div>
+        
+        <div class="status" id="status">Click "Start Animation" or "Step Forward" to begin</div>
+        
+        <div class="animation-container" id="animation-container">
+            <!-- Processes will be added here dynamically -->
+        </div>
+        
+        <div class="clock-info">
+            <h3 id="clock-title">Lamport Clocks</h3>
+            <div class="process-clocks" id="process-clocks">
+                <!-- Clock values will be added here dynamically -->
+            </div>
+        </div>
+        
+        <div class="explanation" id="explanation">
+            <p>This animation demonstrates how logical clocks work in distributed systems to maintain a consistent view of event ordering across multiple processes.</p>
+            <p>Toggle between Lamport and Vector clocks to see the different approaches to timestamps.</p>
+        </div>
+    </div>
+    
+    <script>
+        // Configuration
+        const numProcesses = 3;
+        const processSpacing = 100;
+        const timelineStart = 120;
+        const timelineWidth = 600;
+        
+        // Animation state
+        let currentStep = 0;
+        let isRunning = false;
+        let animationInterval;
+        let clockType = 'lamport'; // or 'vector'
+        
+        // Process events and messages
+        const events = [
+            { process: 0, time: 0.1, label: 'Event A' },
+            { process: 1, time: 0.15, label: 'Event E' },
+            { process: 2, time: 0.2, label: 'Event I' },
+            { process: 0, time: 0.25, label: 'Event B', sendTo: 1, messageLabel: 'Message 1' },
+            { process: 1, time: 0.35, label: 'Event F', receiveFrom: 0 },
+            { process: 1, time: 0.45, label: 'Event G', sendTo: 2, messageLabel: 'Message 2' },
+            { process: 2, time: 0.55, label: 'Event J', receiveFrom: 1 },
+            { process: 0, time: 0.6, label: 'Event C' },
+            { process: 2, time: 0.7, label: 'Event K', sendTo: 0, messageLabel: 'Message 3' },
+            { process: 0, time: 0.8, label: 'Event D', receiveFrom: 2 },
+            { process: 1, time: 0.85, label: 'Event H' }
+        ];
+        
+        // Clock values (will be updated during animation)
+        let lamportClocks = Array(numProcesses).fill(0);
+        let vectorClocks = Array(numProcesses).fill().map(() => Array(numProcesses).fill(0));
+        
+        // DOM Elements
+        const container = document.getElementById('animation-container');
+        const startBtn = document.getElementById('start-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const stepBtn = document.getElementById('step-btn');
+        const statusElement = document.getElementById('status');
+        const processClocks = document.getElementById('process-clocks');
+        const clockTitle = document.getElementById('clock-title');
+        const explanation = document.getElementById('explanation');
+        const clockTypeSwitch = document.getElementById('clock-type');
+        
+        // Initialize the animation
+        function initialize() {
+            // Create processes
+            container.innerHTML = '';
+            for (let i = 0; i < numProcesses; i++) {
+                const process = document.createElement('div');
+                process.className = 'process';
+                process.style.top = `${i * processSpacing + 30}px`;
+                
+                const label = document.createElement('div');
+                label.className = 'process-label';
+                label.textContent = `Process ${i + 1}`;
+                
+                const timeline = document.createElement('div');
+                timeline.className = 'timeline';
+                timeline.id = `timeline-${i}`;
+                
+                process.appendChild(label);
+                process.appendChild(timeline);
+                container.appendChild(process);
+            }
+            
+            // Initialize clocks display
+            updateClockDisplay();
+            
+            // Reset state
+            currentStep = 0;
+            lamportClocks = Array(numProcesses).fill(0);
+            vectorClocks = Array(numProcesses).fill().map(() => Array(numProcesses).fill(0));
+            
+            // Clear any existing events and messages
+            document.querySelectorAll('.event, .message').forEach(el => el.remove());
+        }
+        
+        // Update the clock display based on current values
+        function updateClockDisplay() {
+            processClocks.innerHTML = '';
+            
+            if (clockType === 'lamport') {
+                clockTitle.textContent = 'Lamport Clocks';
+                for (let i = 0; i < numProcesses; i++) {
+                    const clock = document.createElement('div');
+                    clock.className = 'process-clock';
+                    clock.innerHTML = `<strong>P${i + 1}</strong>: ${lamportClocks[i]}`;
+                    processClocks.appendChild(clock);
+                }
+            } else {
+                clockTitle.textContent = 'Vector Clocks';
+                for (let i = 0; i < numProcesses; i++) {
+                    const clock = document.createElement('div');
+                    clock.className = 'process-clock';
+                    clock.innerHTML = `<strong>P${i + 1}</strong>: [${vectorClocks[i].join(', ')}]`;
+                    processClocks.appendChild(clock);
+                }
+            }
+        }
+        
+        // Handle a single step of the animation
+        function step() {
+            if (currentStep >= events.length) {
+                stopAnimation();
+                statusElement.textContent = 'Animation complete';
+                return;
+            }
+            
+            const event = events[currentStep];
+            const processIndex = event.process;
+            
+            // Create the event dot
+            const eventElement = document.createElement('div');
+            eventElement.className = 'event';
+            const xPos = timelineStart + event.time * timelineWidth;
+            eventElement.style.left = `${xPos}px`;
+            
+            // Create event label
+            const eventLabel = document.createElement('div');
+            eventLabel.className = 'event-label';
+            
+            // Update clock values
+            if (clockType === 'lamport') {
+                // Lamport clock logic
+                if (event.receiveFrom !== undefined) {
+                    // For receive events, take max of local and sender's clock + 1
+                    lamportClocks[processIndex] = Math.max(lamportClocks[processIndex], lamportClocks[event.receiveFrom]) + 1;
+                } else {
+                    // For local events or send events, increment local clock
+                    lamportClocks[processIndex]++;
+                }
+                eventLabel.textContent = `${event.label} (${lamportClocks[processIndex]})`;
+            } else {
+                // Vector clock logic
+                if (event.receiveFrom !== undefined) {
+                    // For receive events, take component-wise max
+                    for (let i = 0; i < numProcesses; i++) {
+                        vectorClocks[processIndex][i] = Math.max(vectorClocks[processIndex][i], vectorClocks[event.receiveFrom][i]);
+                    }
+                }
+                // Increment own component
+                vectorClocks[processIndex][processIndex]++;
+                eventLabel.textContent = `${event.label} [${vectorClocks[processIndex].join(',')}]`;
+            }
+            
+            // Update explanation based on the current event
+            updateExplanation(event);
+            
+            eventElement.appendChild(eventLabel);
+            document.getElementById(`timeline-${processIndex}`).appendChild(eventElement);
+            
+            // If this is a send event, create the message arrow
+            if (event.sendTo !== undefined) {
+                const targetIndex = event.sendTo;
+                const targetEvent = events.find(e => e.process === targetIndex && e.receiveFrom === processIndex);
+                
+                if (targetEvent) {
+                    const targetXPos = timelineStart + targetEvent.time * timelineWidth;
+                    const messageLength = Math.sqrt(Math.pow(targetXPos - xPos, 2) + Math.pow((targetIndex - processIndex) * processSpacing, 2));
+                    const angle = Math.atan2((targetIndex - processIndex) * processSpacing, targetXPos - xPos);
+                    
+                    const message = document.createElement('div');
+                    message.className = 'message';
+                    message.style.width = `${messageLength}px`;
+                    message.style.left = `${xPos}px`;
+                    message.style.top = `${processIndex * processSpacing + 30 + 7}px`; // +7 to center on timeline
+                    message.style.transform = `rotate(${angle}rad)`;
+                    
+                    // Add message with delay to show causality
+                    setTimeout(() => {
+                        message.style.opacity = '1';
+                    }, 500);
+                    
+                    container.appendChild(message);
+                }
+            }
+            
+            // Update clock display
+            updateClockDisplay();
+            
+            currentStep++;
+        }
+        
+        // Update the explanation based on the current event
+        function updateExplanation(event) {
+            let text = '';
+            
+            if (event.receiveFrom !== undefined) {
+                if (clockType === 'lamport') {
+                    text = `Process ${event.process + 1} receives a message from Process ${event.receiveFrom + 1}. 
+                           It updates its Lamport clock to max(local, received) + 1 = 
+                           max(${lamportClocks[event.process]}, ${lamportClocks[event.receiveFrom]}) + 1 = ${lamportClocks[event.process]}.`;
+                } else {
+                    text = `Process ${event.process + 1} receives a message from Process ${event.receiveFrom + 1}. 
+                           It takes the component-wise maximum of its vector clock and the received vector clock,
+                           then increments its own component.`;
+                }
+            } else if (event.sendTo !== undefined) {
+                if (clockType === 'lamport') {
+                    text = `Process ${event.process + 1} increments its Lamport clock to ${lamportClocks[event.process]} 
+                           and sends a message to Process ${event.sendTo + 1} with this timestamp.`;
+                } else {
+                    text = `Process ${event.process + 1} increments its component in the vector clock to [${vectorClocks[event.process].join(',')}] 
+                           and sends a message to Process ${event.sendTo + 1} with this vector timestamp.`;
+                }
+            } else {
+                if (clockType === 'lamport') {
+                    text = `Process ${event.process + 1} performs a local event and increments its Lamport clock to ${lamportClocks[event.process]}.`;
+                } else {
+                    text = `Process ${event.process + 1} performs a local event and increments its component in the vector clock to [${vectorClocks[event.process].join(',')}].`;
+                }
+            }
+            
+            explanation.innerHTML = `<p>${text}</p>`;
+            
+            if (currentStep === 0) {
+                explanation.innerHTML += `<p>Logical clocks help establish a "happened-before" relationship between events in distributed processes.</p>`;
+            }
+            
+            if (clockType === 'lamport') {
+                explanation.innerHTML += `<p><strong>Lamport Clocks</strong> establish a partial ordering of events but cannot detect concurrent events.</p>`;
+            } else {
+                explanation.innerHTML += `<p><strong>Vector Clocks</strong> can detect concurrent events and establish a more complete causal relationship.</p>`;
+            }
+        }
+        
+        // Start the animation
+        function startAnimation() {
+            if (isRunning) return;
+            
+            isRunning = true;
+            startBtn.textContent = 'Pause';
+            statusElement.textContent = 'Animation running...';
+            
+            animationInterval = setInterval(() => {
+                step();
+                if (currentStep >= events.length) {
+                    stopAnimation();
+                }
+            }, 2000);
+        }
+        
+        // Stop the animation
+        function stopAnimation() {
+            if (!isRunning) return;
+            
+            clearInterval(animationInterval);
+            isRunning = false;
+            startBtn.textContent = 'Start Animation';
+            
+            if (currentStep >= events.length) {
+                statusElement.textContent = 'Animation complete';
+                startBtn.disabled = true;
+            } else {
+                statusElement.textContent = 'Animation paused';
+            }
+        }
+        
+        // Reset the animation
+        function resetAnimation() {
+            stopAnimation();
+            initialize();
+            startBtn.disabled = false;
+            statusElement.textContent = 'Animation reset';
+        }
+        
+        // Event listeners
+        startBtn.addEventListener('click', () => {
+            if (isRunning) {
+                stopAnimation();
+            } else {
+                startAnimation();
+            }
+        });
+        
+        resetBtn.addEventListener('click', resetAnimation);
+        
+        stepBtn.addEventListener('click', () => {
+            if (isRunning) {
+                stopAnimation();
+            }
+            step();
+            if (currentStep >= events.length) {
+                statusElement.textContent = 'Animation complete';
+                startBtn.disabled = true;
+            } else {
+                statusElement.textContent = `Step ${currentStep} of ${events.length}`;
+            }
+        });
+        
+        clockTypeSwitch.addEventListener('change', () => {
+            clockType = clockTypeSwitch.checked ? 'vector' : 'lamport';
+            resetAnimation();
+        });
+        
+        // Initialize on page load
+        window.onload = initialize;
+    </script>
+</body>
+</html>
